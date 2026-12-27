@@ -14,7 +14,7 @@ Open [http://localhost:4173](http://localhost:4173).
 
 ## What it does
 
-- **Views**: Explore a selected team's offense (season, last 5/10/20 games, or custom dates) or all opponents vs. a selected defense.
+- **Filters**: Explore any NBA team's offense by season, season type, last 5/10/20 games, or custom date range.
 - **Visualizations**: Interactive passing network, pass-volume heatmap, efficiency scatterplot, player involvement breakdown, insights, and sortable pair leaderboard.
 - **File import**: Load a `PlayerDashPtPass` JSON file or pair-level CSV (`from,to,passes`, plus optional `assists,fgm,fga,fg2m,fg3m,turnovers`) if live NBA Stats requests are unavailable.
 

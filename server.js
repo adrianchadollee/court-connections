@@ -2,15 +2,17 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  nbaTeamIds,
-  opponentPairsFromPayloads,
-  opponentTeamIds,
-  playerDirectoryFromPayload
-} from "./src/matchup.js";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT || 4173);
+const nbaTeamIds = [
+  "1610612737", "1610612738", "1610612751", "1610612766", "1610612741",
+  "1610612739", "1610612742", "1610612743", "1610612765", "1610612744",
+  "1610612745", "1610612754", "1610612746", "1610612747", "1610612763",
+  "1610612748", "1610612749", "1610612750", "1610612740", "1610612752",
+  "1610612760", "1610612753", "1610612755", "1610612756", "1610612757",
+  "1610612758", "1610612759", "1610612761", "1610612762", "1610612764"
+];
 const mimeTypes = {
   ".css": "text/css; charset=utf-8",
   ".html": "text/html; charset=utf-8",
@@ -19,9 +21,6 @@ const mimeTypes = {
 };
 const passingCache = new Map();
 const passingCacheMs = 5 * 60 * 1000;
-const playerDirectoryCache = new Map();
-const playerDirectoryCacheMs = 60 * 60 * 1000;
-const opponentPassingRequests = new Map();
 function sendJson(response, status, body) {
   response.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
   response.end(JSON.stringify(body));
@@ -42,7 +41,7 @@ function dateValue(value) {
   return new Date(year, month - 1, day).getTime();
 }
 
-function passingParams({ teamId, season, seasonType, dateFrom, dateTo, lastNGames, playerId = "", opponentTeamId = "0" }) {
+function passingParams({ teamId, season, seasonType, dateFrom, dateTo, lastNGames, playerId = "" }) {
   const params = new URLSearchParams({
     DateFrom: dateFrom,
     DateTo: dateTo,
@@ -50,7 +49,7 @@ function passingParams({ teamId, season, seasonType, dateFrom, dateTo, lastNGame
     LeagueID: "00",
     Location: "",
     Month: "0",
-    OpponentTeamID: opponentTeamId,
+    OpponentTeamID: "0",
     Outcome: "",
     PerMode: "Totals",
     Season: season,
@@ -64,7 +63,7 @@ function passingParams({ teamId, season, seasonType, dateFrom, dateTo, lastNGame
   return params;
 }
 
-async function fetchNbaStats(params, endpointName, timeoutMs = 10000) {
+async function fetchNbaStats(params, endpointName) {
   const endpoint = `https://stats.nba.com/stats/${endpointName}?${params}`;
   const upstream = await fetch(endpoint, {
     headers: {
@@ -75,24 +74,12 @@ async function fetchNbaStats(params, endpointName, timeoutMs = 10000) {
       "x-nba-stats-token": "true",
       "x-nba-stats-origin": "stats"
     },
-    signal: AbortSignal.timeout(timeoutMs)
+    signal: AbortSignal.timeout(10000)
   });
   if (!upstream.ok) throw new Error(`NBA Stats returned HTTP ${upstream.status}.`);
   const payload = await upstream.json();
   if (payload.message || payload.error) throw new Error(payload.message || payload.error);
   return payload;
-}
-
-function delay(milliseconds) {
-  return new Promise((resolve) => setTimeout(resolve, milliseconds));
-}
-
-let nextMatchupRequestAt = 0;
-async function fetchMatchupStats(params, endpointName) {
-  const wait = Math.max(0, nextMatchupRequestAt - Date.now());
-  nextMatchupRequestAt = Date.now() + wait + 1000;
-  if (wait) await delay(wait);
-  return fetchNbaStats(params, endpointName, 15000);
 }
 
 function getRows(payload, setName) {
@@ -186,65 +173,9 @@ async function fetchTeamPairPassing(filters) {
   return payload;
 }
 
-async function fetchOpponentPairPassing(filters) {
-  const cacheKey = `opponents:${JSON.stringify(filters)}`;
-  const cached = passingCache.get(cacheKey);
-  if (cached && Date.now() - cached.savedAt < passingCacheMs) return cached.payload;
-  const inFlight = opponentPassingRequests.get(cacheKey);
-  if (inFlight) return inFlight;
-
-  const request = (async () => {
-    let playerDirectory = playerDirectoryCache.get(filters.season);
-    if (!playerDirectory || Date.now() - playerDirectory.savedAt >= playerDirectoryCacheMs) {
-      const directoryParams = new URLSearchParams({
-        IsOnlyCurrentSeason: "0",
-        LeagueID: "00",
-        Season: filters.season
-      });
-      const directoryPayload = await fetchMatchupStats(directoryParams, "commonallplayers");
-      const players = playerDirectoryFromPayload(directoryPayload);
-      if (!players.playersById.size) {
-        throw new Error("NBA Stats returned no player directory for this season.");
-      }
-      playerDirectory = { ...players, savedAt: Date.now() };
-      playerDirectoryCache.set(filters.season, playerDirectory);
-    }
-
-    const attackingTeams = opponentTeamIds(filters.teamId);
-    const payloads = await mapWithConcurrency(attackingTeams, 3, (attackingTeamId) => {
-      const params = passingParams({
-        ...filters,
-        teamId: attackingTeamId,
-        opponentTeamId: filters.teamId
-      });
-      return fetchMatchupStats(params, "teamdashptpass");
-    });
-    const payload = opponentPairsFromPayloads(payloads, playerDirectory);
-    payload.coverage = {
-      teamsQueried: attackingTeams.length,
-      teamsWithPassingData: payloads.filter((entry) => {
-        const sets = entry.resultSets || entry.resultSet || [];
-        const set = Array.isArray(sets)
-          ? sets.find((candidate) => candidate.name === "PassesMade")
-          : sets.PassesMade;
-        return Array.isArray(set?.rowSet) && set.rowSet.length > 0;
-      }).length
-    };
-    passingCache.set(cacheKey, { savedAt: Date.now(), payload });
-    return payload;
-  })();
-  opponentPassingRequests.set(cacheKey, request);
-  try {
-    return await request;
-  } finally {
-    opponentPassingRequests.delete(cacheKey);
-  }
-}
-
 async function handlePassingRequest(url, response) {
   const teamId = url.searchParams.get("teamId") || "";
   const playerId = url.searchParams.get("playerId") || "";
-  const view = url.searchParams.get("view") || "team";
   const season = url.searchParams.get("season") || "";
   const seasonType = url.searchParams.get("seasonType") || "Regular Season";
   const dateFrom = url.searchParams.get("dateFrom") || "";
@@ -256,13 +187,8 @@ async function handlePassingRequest(url, response) {
     || !validDate(dateFrom) || !validDate(dateTo)
     || !["0", "5", "10", "20"].includes(lastNGames)
     || (dateFrom && dateTo && dateValue(dateFrom) > dateValue(dateTo))
-    || !["team", "opponents"].includes(view)
     || (playerId && !/^\d{1,10}$/.test(playerId))) {
     sendJson(response, 400, { error: "Invalid team, player, season, game window, or date range." });
-    return;
-  }
-  if (view === "opponents" && (playerId || lastNGames !== "0")) {
-    sendJson(response, 400, { error: "Opponent view supports season-to-date or custom date ranges, not player or last-N-game filters." });
     return;
   }
 
@@ -270,9 +196,7 @@ async function handlePassingRequest(url, response) {
     const filters = { teamId, season, seasonType, dateFrom, dateTo, lastNGames };
     const payload = playerId
       ? await fetchNbaStats(passingParams({ ...filters, playerId }), "playerdashptpass")
-      : view === "opponents"
-        ? await fetchOpponentPairPassing(filters)
-        : await fetchTeamPairPassing(filters);
+      : await fetchTeamPairPassing(filters);
     sendJson(response, 200, payload);
   } catch (error) {
     const isTimeout = error.name === "TimeoutError" || error.name === "AbortError";

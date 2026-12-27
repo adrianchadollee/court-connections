@@ -1149,7 +1149,7 @@ function renderTable() {
   }
 }
 
-function showDataset(pairs, label, statusMessage = "") {
+function showDataset(pairs, label) {
   currentPairs = summarizePairs(pairs);
   selectedPairIndex = null;
   selectedNetworkPlayer = null;
@@ -1169,21 +1169,17 @@ function showDataset(pairs, label, statusMessage = "") {
   $("#detail-title").textContent = "Select a connection";
   $("#detail-hint").textContent = "Choose a connection in the heatmap, chart, or leaderboard to inspect the pair.";
   $("#pair-stats").replaceChildren();
-  setStatus(statusMessage || `${number(currentPairs.length)} pair-level connections loaded.`, "success");
+  setStatus(`${number(currentPairs.length)} pair-level connections loaded.`, "success");
 }
 
 async function loadFromNba() {
   const button = $("#load-button");
   button.disabled = true;
-  const view = $("#passing-view").value;
   const team = teams.find((item) => item.id === selectedTeamId);
   const season = $("#season-select").value;
-  setStatus(view === "opponents"
-    ? "Loading opponent passing data across the league. This makes one request per opposing team and may take 30 seconds or longer…"
-    : "Loading the team player list, then requesting teammate-level passing data…");
+  setStatus("Loading the team player list, then requesting teammate-level passing data…");
   const params = new URLSearchParams({
     teamId: selectedTeamId,
-    view,
     season,
     seasonType: $("#season-type").value,
     lastNGames: $("#game-window").value === "custom" ? "0" : $("#game-window").value,
@@ -1195,13 +1191,7 @@ async function loadFromNba() {
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || `Request failed (${response.status}).`);
     const pairs = parseNbaPassingResponse(result);
-    const label = view === "opponents"
-      ? `All opponents vs. ${team.abbr} · ${season}`
-      : `${team.name} · ${season}`;
-    const coverageMessage = view === "opponents" && result.coverage
-      ? `${number(pairs.length)} pair-level connections loaded from ${number(result.coverage.teamsQueried)} opposing teams (${number(result.coverage.teamsWithPassingData)} with recorded passing data).`
-      : "";
-    showDataset(pairs, label, coverageMessage);
+    showDataset(pairs, `${team.name} · ${season}`);
   } catch (error) {
     setStatus(error.message, "error");
   } finally {
@@ -1235,17 +1225,6 @@ $("#team-scroll-right").addEventListener("click", () => {
 $("#game-window").addEventListener("change", (event) => {
   const customRange = event.target.value === "custom";
   $("#custom-date-range").hidden = !customRange;
-});
-$("#passing-view").addEventListener("change", (event) => {
-  const opponentView = event.target.value === "opponents";
-  const gameWindow = $("#game-window");
-  for (const option of gameWindow.options) {
-    option.disabled = opponentView && !["0", "custom"].includes(option.value);
-  }
-  if (opponentView && ["5", "10", "20"].includes(gameWindow.value)) {
-    gameWindow.value = "0";
-  }
-  $("#opponent-view-note").hidden = !opponentView;
 });
 $("#load-button").addEventListener("click", loadFromNba);
 $("#leaderboard-limit").addEventListener("change", renderTable);

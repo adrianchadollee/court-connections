@@ -37,13 +37,6 @@
 
       <section class="controls panel" aria-label="Data controls">
         <label>
-          <span class="field-label">PASSING VIEW</span>
-          <select id="passing-view">
-            <option value="team">Selected team's offense</option>
-            <option value="opponents">All opponents vs. selected team</option>
-          </select>
-        </label>
-        <label>
           <span class="field-label">SEASON</span>
           <select id="season-select"></select>
         </label>
@@ -84,7 +77,6 @@
           <button id="load-button" class="button button-primary">Load passing data <span aria-hidden="true">↗</span></button>
         </div>
       </section>
-      <p id="opponent-view-note" class="view-note" hidden>Opponent view combines every other team's passing pairs against the selected defense. Use season-to-date or a custom date range; recent-game windows are team-relative and aren't available for this view.</p>
       <div id="status" class="status" role="status" aria-live="polite"></div>
 
       <section id="dashboard" hidden>
