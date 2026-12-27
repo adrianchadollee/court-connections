@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#111827">
+    <title>Court Connections — NBA passing network</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Court Connections home">
+        <span class="brand-mark" aria-hidden="true">CC</span>
+        <span>COURT<span class="brand-light">CONNECTIONS</span></span>
+      </a>
+    </header>
+
+    <main>
+      <section class="intro">
+        <div>
+          <p class="eyebrow">THE GAME BETWEEN THE BOX SCORES</p>
+          <h1>How does a team <em>connect?</em></h1>
+          <p class="intro-copy">Explore who passes to whom, and what tends to happen next.</p>
+        </div>
+        <div class="source-pill"><span class="live-dot"></span><span id="source-label">Ready for data</span></div>
+      </section>
+
+      <section class="team-picker panel" aria-label="Choose NBA team">
+        <div class="team-picker-heading">
+          <div>
+            <p class="eyebrow">CHOOSE A TEAM</p>
+            <h2 id="selected-team-name">Los Angeles Lakers</h2>
+          </div>
+          <div class="carousel-controls">
+            <button id="team-scroll-left" class="scroll-button" type="button" aria-label="Scroll teams left">←</button>
+            <button id="team-scroll-right" class="scroll-button" type="button" aria-label="Scroll teams right">→</button>
+          </div>
+        </div>
+        <div id="team-carousel" class="team-carousel" role="listbox" aria-label="NBA teams"></div>
+      </section>
+
+      <section class="controls panel" aria-label="Data controls">
+        <label>
+          <span class="field-label">PASSING VIEW</span>
+          <select id="passing-view">
+            <option value="team">Selected team's offense</option>
+            <option value="opponents">All opponents vs. selected team</option>
+          </select>
+        </label>
+        <label>
+          <span class="field-label">SEASON</span>
+          <select id="season-select"></select>
+        </label>
+        <label>
+          <span class="field-label">SEASON TYPE</span>
+          <select id="season-type">
+            <option>Regular Season</option>
+            <option>Playoffs</option>
+            <option>Pre Season</option>
+          </select>
+        </label>
+        <label>
+          <span class="field-label">GAME WINDOW</span>
+          <select id="game-window">
+            <option value="0">Season to date</option>
+            <option value="5">Last 5 games</option>
+            <option value="10">Last 10 games</option>
+            <option value="20">Last 20 games</option>
+            <option value="custom">Custom date range</option>
+          </select>
+        </label>
+        <div id="custom-date-range" class="date-range" hidden>
+          <label>
+            <span class="field-label">FROM</span>
+            <input id="date-from" type="date">
+          </label>
+          <span class="date-range-arrow" aria-hidden="true">→</span>
+          <label>
+            <span class="field-label">TO</span>
+            <input id="date-to" type="date">
+          </label>
+        </div>
+        <label class="upload-button button button-secondary">
+          Import data file
+          <input id="csv-input" type="file" accept=".csv,.json,text/csv,application/json">
+        </label>
+        <div class="control-actions">
+          <button id="load-button" class="button button-primary">Load passing data <span aria-hidden="true">↗</span></button>
+        </div>
+      </section>
+      <p id="opponent-view-note" class="view-note" hidden>Opponent view combines every other team's passing pairs against the selected defense. Use season-to-date or a custom date range; recent-game windows are team-relative and aren't available for this view.</p>
+      <div id="status" class="status" role="status" aria-live="polite"></div>
+
+      <section id="dashboard" hidden>
+        <div class="stats-row" id="summary"></div>
+        <div class="workspace-grid">
+          <section class="panel network-panel">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">PASSING NETWORK</p>
+                <h2>Connections on the court</h2>
+                <p class="network-hint">Select a player to view their passing stats.</p>
+              </div>
+              <label class="compact-control player-limit-control">
+                <span>Top</span>
+                <select id="network-limit" aria-label="Number of players shown">
+                  <option value="2">2</option>
+                  <option value="3">3</option>
+                  <option value="4">4</option>
+                  <option value="5">5</option>
+                  <option value="6">6</option>
+                  <option value="7">7</option>
+                  <option value="8">8</option>
+                  <option value="9">9</option>
+                  <option value="10" selected>10</option>
+                  <option value="11">11</option>
+                  <option value="12">12</option>
+                  <option value="13">13</option>
+                  <option value="14">14</option>
+                  <option value="15">15</option>
+                </select>
+                <span>players</span>
+              </label>
+            </div>
+            <div class="network-wrap" id="network-wrap">
+              <svg id="network" role="img" aria-label="Teammate passing connections"></svg>
+              <div id="network-empty" class="empty-state" hidden>No player passing data is available.</div>
+            </div>
+            <section id="player-breakdown" class="player-breakdown" aria-live="polite" hidden></section>
+            <div class="legend">
+              <span><i class="legend-line"></i> Connection volume (faint/thin → bright/thick)</span>
+              <span>Node size = total passes</span>
+              <span>Select players for stats; select pairs in the views below</span>
+            </div>
+          </section>
+
+          <div class="visual-grid">
+            <section class="insights-section" aria-labelledby="insights-title">
+              <div class="section-heading insights-heading">
+                <div>
+                  <p class="eyebrow">DATA READOUT</p>
+                  <h2 id="insights-title">Insights &amp; Takeaways</h2>
+                </div>
+                <span class="table-caption">Descriptive patterns, not causal claims</span>
+              </div>
+              <div id="insights" class="insights-grid" aria-live="polite"></div>
+            </section>
+
+            <section class="panel visual-panel heatmap-panel">
+              <div class="section-heading">
+                <div>
+                  <p class="eyebrow">PASSING FREQUENCY</p>
+                  <h2>Passer-to-recipient heatmap</h2>
+                </div>
+                <div class="heatmap-controls">
+                  <span class="table-caption">Rows pass to columns</span>
+                  <label class="compact-control player-limit-control">
+                    <span>Top</span>
+                    <select id="heatmap-limit" aria-label="Number of heatmap players shown">
+                      <option value="2">2</option>
+                      <option value="3">3</option>
+                      <option value="4">4</option>
+                      <option value="5">5</option>
+                      <option value="6">6</option>
+                      <option value="7">7</option>
+                      <option value="8" selected>8</option>
+                      <option value="9">9</option>
+                      <option value="10">10</option>
+                      <option value="11">11</option>
+                      <option value="12">12</option>
+                      <option value="13">13</option>
+                      <option value="14">14</option>
+                      <option value="15">15</option>
+                    </select>
+                    <span>players</span>
+                  </label>
+                </div>
+              </div>
+              <div id="heatmap" class="heatmap-wrap is-collapsed"></div>
+              <button id="heatmap-expand" class="heatmap-expand" type="button" aria-expanded="false">Expand</button>
+            </section>
+
+            <section class="panel visual-panel">
+              <div class="section-heading">
+                <div>
+                  <p class="eyebrow">PAIR OUTCOMES</p>
+                  <h2>Volume vs. points per pass</h2>
+                </div>
+                <div class="chart-zoom-tools">
+                  <span>Drag to zoom</span>
+                  <button id="efficiency-reset" class="chart-zoom-reset" type="button" hidden>Reset zoom</button>
+                </div>
+              </div>
+              <svg id="efficiency-chart" class="chart-svg" role="img" aria-label="Scatterplot of pass volume and points per pass"></svg>
+            </section>
+
+            <section class="panel visual-panel">
+              <div class="section-heading">
+                <div>
+                  <p class="eyebrow">PLAYER INVOLVEMENT</p>
+                  <h2>Passes made vs. received</h2>
+                </div>
+                <div class="chart-zoom-tools">
+                  <span>Drag to zoom</span>
+                  <button id="involvement-reset" class="chart-zoom-reset" type="button" hidden>Reset zoom</button>
+                </div>
+              </div>
+              <svg id="involvement-chart" class="chart-svg" role="img" aria-label="Scatterplot of passes made and received by player"></svg>
+            </section>
+          </div>
+
+          <aside class="panel detail-panel">
+            <p class="eyebrow">PAIR BREAKDOWN</p>
+            <h2 id="detail-title">Select a connection</h2>
+            <p id="detail-hint" class="detail-hint">Choose a connection in the heatmap, chart, or leaderboard to inspect the pair.</p>
+            <div id="pair-stats" class="pair-stats"></div>
+          </aside>
+        </div>
+        <section class="panel table-panel">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">PAIR LEADERBOARD</p>
+              <h2>Every passing connection</h2>
+            </div>
+            <label class="leaderboard-limit">
+              <span class="table-caption">Show</span>
+              <select id="leaderboard-limit" aria-label="Leaderboard rows to show">
+                <option value="10" selected>Top 10</option>
+                <option value="25">Top 25</option>
+                <option value="50">Top 50</option>
+                <option value="all">All</option>
+              </select>
+            </label>
+          </div>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col" data-sort="pair" aria-sort="none"><button class="sort-button" type="button" data-sort="pair">PASSER → RECIPIENT <span aria-hidden="true"></span></button></th>
+                  <th scope="col" data-sort="passes" aria-sort="descending"><button class="sort-button" type="button" data-sort="passes">PASSES <span aria-hidden="true">↓</span></button></th>
+                  <th scope="col" data-sort="passerShare" aria-sort="none"><button class="sort-button" type="button" data-sort="passerShare">PASSER SHARE <span aria-hidden="true"></span></button></th>
+                  <th scope="col" data-sort="reversePasses" aria-sort="none"><button class="sort-button" type="button" data-sort="reversePasses">REVERSE PASSES <span aria-hidden="true"></span></button></th>
+                  <th scope="col" data-sort="reciprocity" aria-sort="none"><button class="sort-button" type="button" data-sort="reciprocity">TWO-WAY BALANCE <span aria-hidden="true"></span></button></th>
+                  <th scope="col" data-sort="attemptRate" aria-sort="none"><button class="sort-button" type="button" data-sort="attemptRate">ATTEMPTS / PASS <span aria-hidden="true"></span></button></th>
+                  <th scope="col" data-sort="assists" aria-sort="none"><button class="sort-button" type="button" data-sort="assists">ASSISTS <span aria-hidden="true"></span></button></th>
+                  <th scope="col" data-sort="fga" aria-sort="none"><button class="sort-button" type="button" data-sort="fga">SHOT ATT. <span aria-hidden="true"></span></button></th>
+                  <th scope="col" data-sort="fgPct" aria-sort="none"><button class="sort-button" type="button" data-sort="fgPct">FG% <span aria-hidden="true"></span></button></th>
+                  <th scope="col" data-sort="pointsPerPass" aria-sort="none"><button class="sort-button" type="button" data-sort="pointsPerPass">PTS / PASS <span aria-hidden="true"></span></button></th>
+                </tr>
+              </thead>
+              <tbody id="pairs-table"></tbody>
+            </table>
+          </div>
+          <p id="leaderboard-count" class="table-caption leaderboard-count" aria-live="polite"></p>
+          <p id="no-pairs" class="empty-table" hidden>No teammate pairs found for this dataset.</p>
+        </section>
+        <p class="data-note"><strong>Interpretation note:</strong> Passer share is the fraction of that passer’s recorded passes directed to this teammate; two-way balance is 0 for one-way flow and 100% for equal flow in both directions. Attempts per pass is descriptive, not pass quality. “Points after pass” estimates points from made 2s and 3s in the source passing table; it is not causal expected value. Pass-pair data does not attribute turnovers to a passer-recipient connection or reveal each individual pass event.</p>
+      </section>
+      <section id="welcome" class="welcome panel">
+        <div class="welcome-icon" aria-hidden="true">↗</div>
+        <div>
+          <p class="eyebrow">START EXPLORING</p>
+          <h2>Load a team’s passing connections</h2>
+          <p>Fetch a completed-season or date-range aggregate from NBA Stats, or import a pair-level CSV.</p>
+        </div>
+      </section>
+    </main>
+    <footer><span>COURT CONNECTIONS <span class="footer-divider">/</span> A SMALL NBA ANALYTICS EXPERIMENT</span><span>Data access can be intermittent. Use as an exploratory tool, not an official stat source.</span></footer>
+    <script type="module" src="/src/app.js"></script>
+  </body>
+</html>

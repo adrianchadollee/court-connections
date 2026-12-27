@@ -1,0 +1,11 @@
+{
+  "name": "court-connections",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A teammate passing network explorer for NBA team tracking stats",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  }
+}
